@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
 PackageIdentifier: weak0.InvoiceSlop
-PackageVersion: 1.0.0
+PackageVersion: 1.1.0
 PackageLocale: pl-PL
 Publisher: weak0
 PublisherUrl: https://github.com/weak0
@@ -19,7 +19,7 @@ Installers:
   - Architecture: x64
     InstallerType: nullsoft
     Scope: user
-    InstallerUrl: https://github.com/weak0/InvoiceSlop/releases/download/v1.0.0/InvoiceSlop-Setup-1.0.0.exe
+    InstallerUrl: https://github.com/weak0/InvoiceSlop/releases/download/v1.1.0/InvoiceSlop-Setup-1.1.0.exe
     # Wklej tutaj hash SHA256 z pliku SHA256SUMS.txt wygenerowanego w GitHub Releases (lub użyj komendy wingetcreate)
     InstallerSha256: REPLACE_WITH_SHA256_FROM_GITHUB_RELEASE
 ManifestType: singleton

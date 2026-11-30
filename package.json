@@ -1,7 +1,7 @@
 {
   "name": "invoiceslop",
   "private": false,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Aplikacja desktopowa do wystawiania faktur VAT i eksportu do PDF z integracją KSeF v2 i GUS/MF",
   "author": "weak0",
