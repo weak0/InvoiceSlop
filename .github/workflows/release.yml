@@ -1,9 +1,9 @@
-name: Build and Release Windows Installer (Winget)
+name: Auto Bump Minor, Build & Release Windows Installer (Winget)
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,16 +11,50 @@ permissions:
 
 jobs:
   release-windows:
+    # Skip if commit was made by GitHub Actions version bump
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
+
+      - name: Auto-bump minor version in package.json
+        id: bump
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Bump minor version (e.g. 1.0.0 -> 1.1.0 -> 1.2.0)
+          $newTag = npm version minor --no-git-tag-version
+          $newVersion = $newTag.TrimStart('v').Trim()
+          Write-Host "Nowa wersja: $newVersion"
+
+          # Update version in local winget manifest template as well
+          if (Test-Path "winget/weak0.InvoiceSlop.yaml") {
+            (Get-Content "winget/weak0.InvoiceSlop.yaml") `
+              -replace 'PackageVersion: .*', "PackageVersion: $newVersion" `
+              -replace 'releases/download/v[^/]+/InvoiceSlop-Setup-[^.]+\.[^.]+\.[^.]+\.exe', "releases/download/v$newVersion/InvoiceSlop-Setup-$newVersion.exe" |
+              Set-Content "winget/weak0.InvoiceSlop.yaml" -Encoding utf8
+          }
+
+          git add package.json package-lock.json winget/weak0.InvoiceSlop.yaml
+          git commit -m "chore(release): bump version to v$newVersion [skip ci]"
+          git tag "v$newVersion"
+          git push origin HEAD:main
+          git push origin "v$newVersion"
+
+          "version=$newVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=v$newVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install dependencies
         run: npm ci
@@ -32,6 +66,7 @@ jobs:
         run: npx electron-builder --win nsis --x64 --publish never
 
       - name: Compute SHA256 for Winget manifest
+        id: hash
         shell: pwsh
         run: |
           $exe = Get-ChildItem -Path "release/*.exe" | Select-Object -First 1
@@ -39,13 +74,26 @@ jobs:
           Write-Host "Installer: $($exe.Name)"
           Write-Host "SHA256: $hash"
           "$hash  $($exe.Name)" | Out-File -FilePath "release/SHA256SUMS.txt" -Encoding utf8
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "exe_name=$($exe.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Create GitHub Release and upload installer
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: InvoiceSlop v1.0.0
+          tag_name: ${{ steps.bump.outputs.tag }}
+          name: InvoiceSlop ${{ steps.bump.outputs.tag }}
           files: |
             release/*.exe
             release/SHA256SUMS.txt
           generate_release_notes: true
+
+      - name: Auto-update package in Winget (microsoft/winget-pkgs)
+        if: env.WINGET_TOKEN != ''
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: weak0.InvoiceSlop
+          version: ${{ steps.bump.outputs.version }}
+          installers-regex: '\.exe$'
+          token: ${{ secrets.WINGET_GITHUB_TOKEN }}
