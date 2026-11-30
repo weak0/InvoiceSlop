@@ -1,9 +1,16 @@
 {
   "name": "invoiceslop",
-  "private": true,
+  "private": false,
   "version": "1.0.0",
   "type": "module",
-  "description": "Aplikacja desktopowa do wystawiania faktur VAT i eksportu do PDF",
+  "description": "Aplikacja desktopowa do wystawiania faktur VAT i eksportu do PDF z integracją KSeF v2 i GUS/MF",
+  "author": "weak0",
+  "license": "MIT",
+  "homepage": "https://github.com/weak0/InvoiceSlop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/weak0/InvoiceSlop.git"
+  },
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "vite",
@@ -36,5 +43,35 @@
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.weak0.invoiceslop",
+    "productName": "InvoiceSlop",
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "InvoiceSlop"
+    }
   }
 }
