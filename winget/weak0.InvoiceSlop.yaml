@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
 PackageIdentifier: weak0.InvoiceSlop
-PackageVersion: 1.1.0
+PackageVersion: 1.2.0
 PackageLocale: pl-PL
 Publisher: weak0
 PublisherUrl: https://github.com/weak0
@@ -19,7 +19,7 @@ Installers:
   - Architecture: x64
     InstallerType: nullsoft
     Scope: user
-    InstallerUrl: https://github.com/weak0/InvoiceSlop/releases/download/v1.1.0/InvoiceSlop-Setup-1.1.0.exe
+    InstallerUrl: https://github.com/weak0/InvoiceSlop/releases/download/v1.2.0/InvoiceSlop-Setup-1.2.0.exe
     InstallerSha256: CACB468796EC62E993B4D3A4CA061AC4685CF5CE883494ED5A16ED43FD175D25
 ManifestType: singleton
 ManifestVersion: 1.6.0
