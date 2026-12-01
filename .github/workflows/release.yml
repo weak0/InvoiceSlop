@@ -5,6 +5,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      publish_winget:
+        description: 'Publish/update package in microsoft/winget-pkgs'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -26,6 +32,15 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run unit tests
+        run: npm test
 
       - name: Auto-bump minor version in package.json
         id: bump
@@ -56,9 +71,6 @@ jobs:
           "version=$newVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=v$newVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-      - name: Install dependencies
-        run: npm ci
-
       - name: Build React and Electron app
         run: npm run build
 
@@ -87,8 +99,9 @@ jobs:
             release/SHA256SUMS.txt
           generate_release_notes: true
 
-      - name: Auto-update package in Winget (microsoft/winget-pkgs)
-        if: env.WINGET_TOKEN != ''
+      - name: Update package in Winget (microsoft/winget-pkgs)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_winget == true && env.WINGET_TOKEN != ''
+        continue-on-error: true
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
         uses: vedantmgoyal9/winget-releaser@v2
