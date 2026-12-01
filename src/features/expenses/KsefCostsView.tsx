@@ -1,52 +1,27 @@
 import React, { useState } from 'react';
-import { KsefCostInvoiceItem, SellerSettings } from '../types';
-import { formatMoney } from '../utils/invoiceCalculations';
-import {
-  Inbox,
-  RefreshCw,
-  Download,
-  FileCode2,
-  Calendar,
-  AlertCircle,
-  CheckCircle2,
-  Eye,
-  Trash2,
-} from 'lucide-react';
+import { Calendar, Inbox, RefreshCw } from 'lucide-react';
+import { getFirstDayOfCurrentMonth, getTodayIso } from '../../../core/kernel/dates';
+import { formatMoney } from '../../../core/kernel/format';
+import type { KsefCostInvoiceItem } from '../../../shared/types';
+import { StatusBanner } from '../../components/ui/StatusBanner';
+import { platformApi } from '../../platform/api';
+import { type BannerMessage, useAppStore } from '../../store/useAppStore';
+import { KsefCostsTable } from './components/KsefCostsTable';
+import { XmlPreviewPanel } from './components/XmlPreviewPanel';
 
-interface KsefCostsViewProps {
-  sellerSettings: SellerSettings;
-  costInvoices: KsefCostInvoiceItem[];
-  onUpdateCostInvoices: (next: KsefCostInvoiceItem[]) => Promise<void>;
-  onOpenSettings: () => void;
-}
+export const KsefCostsView: React.FC = () => {
+  const sellerSettings = useAppStore((s) => s.sellerSettings);
+  const costInvoices = useAppStore((s) => s.receivedCostInvoices);
+  const updateCostInvoices = useAppStore((s) => s.updateCostInvoices);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
 
-function getFirstDayOfCurrentMonth(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}-01`;
-}
-
-function getTodayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
-  sellerSettings,
-  costInvoices,
-  onUpdateCostInvoices,
-  onOpenSettings,
-}) => {
   const [dateFrom, setDateFrom] = useState<string>(getFirstDayOfCurrentMonth);
   const [dateTo, setDateTo] = useState<string>(getTodayIso);
   const [loading, setLoading] = useState(false);
   const [downloadingKsefNo, setDownloadingKsefNo] = useState<string | null>(null);
   const [previewXmlItem, setPreviewXmlItem] = useState<KsefCostInvoiceItem | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
-  const [statusMsg, setStatusMsg] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const [statusMsg, setStatusMsg] = useState<BannerMessage | null>(null);
 
   const handleFetchFromKsef = async () => {
     setStatusMsg(null);
@@ -68,23 +43,15 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
       return;
     }
 
-    if (!window.electronAPI) {
-      setStatusMsg({
-        type: 'error',
-        text: 'Pobieranie faktur z KSeF API v2 wymaga uruchomienia w aplikacji desktopowej Electron.',
-      });
-      return;
-    }
-
     setLoading(true);
     try {
-      const res = await window.electronAPI.fetchKsefCosts({
+      const res = await platformApi.fetchKsefCosts({
         nip: sellerSettings.nip,
         ksefToken: sellerSettings.ksefToken,
         environment: sellerSettings.ksefEnvironment || 'test',
         dateFrom,
         dateTo,
-        subjectType: 'Subject2', // Subject2 = Podmiot2 (Nabywca - faktury kosztowe wystawione na Twój NIP)
+        subjectType: 'Subject2',
       });
 
       if (res.logs) {
@@ -92,7 +59,6 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
       }
 
       if (res.ok && res.invoices) {
-        // Merge newly fetched invoices with existing saved ones by ksefNumber
         const existingMap = new Map<string, KsefCostInvoiceItem>();
         for (const inv of costInvoices) {
           existingMap.set(inv.ksefNumber, inv);
@@ -107,7 +73,7 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
         const merged = Array.from(existingMap.values()).sort((a, b) =>
           (b.issueDate || '').localeCompare(a.issueDate || '')
         );
-        await onUpdateCostInvoices(merged);
+        await updateCostInvoices(merged);
 
         setStatusMsg({
           type: 'success',
@@ -131,10 +97,9 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
     let xml = item.xmlContent;
 
     if (!xml) {
-      if (!window.electronAPI) return;
       setDownloadingKsefNo(item.ksefNumber);
       try {
-        const res = await window.electronAPI.downloadKsefInvoiceXml({
+        const res = await platformApi.downloadKsefInvoiceXml({
           nip: sellerSettings.nip,
           ksefToken: sellerSettings.ksefToken,
           environment: sellerSettings.ksefEnvironment || 'test',
@@ -149,11 +114,10 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
         }
         xml = res.xml;
 
-        // Cache XML content in local store
         const updatedList = costInvoices.map((inv) =>
           inv.ksefNumber === item.ksefNumber ? { ...inv, xmlContent: xml } : inv
         );
-        await onUpdateCostInvoices(updatedList);
+        await updateCostInvoices(updatedList);
       } finally {
         setDownloadingKsefNo(null);
       }
@@ -161,9 +125,9 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
 
     if (!xml) return;
 
-    if (saveToDisk && window.electronAPI) {
+    if (saveToDisk) {
       const safeFile = `Koszt_KSeF_${item.ksefNumber.replace(/[^a-zA-Z0-9_-]/g, '_')}.xml`;
-      await window.electronAPI.exportKsefXml({
+      await platformApi.exportKsefXml({
         xml,
         defaultFileName: safeFile,
       });
@@ -178,7 +142,6 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto space-y-5">
-      {/* Header & Filter Bar */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="px-6 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -205,7 +168,8 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
                 Aby pobierać faktury kosztowe z KSeF, uzupełnij swój <strong>NIP</strong> oraz <strong>Token KSeF</strong> (z uprawnieniem do przeglądania faktur <code>InvoiceRead</code>) w Ustawieniach.
               </span>
               <button
-                onClick={onOpenSettings}
+                type="button"
+                onClick={() => setActiveTab('settings')}
                 className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg shrink-0"
               >
                 Przejdź do Ustawień
@@ -214,20 +178,10 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
           )}
 
           {statusMsg && (
-            <div
-              className={`p-3.5 rounded-lg border flex items-center gap-2.5 text-sm ${
-                statusMsg.type === 'success'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-900'
-              }`}
-            >
-              {statusMsg.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              )}
-              <span>{statusMsg.text}</span>
-            </div>
+            <StatusBanner
+              banner={statusMsg}
+              className="p-3.5 rounded-lg border flex items-center justify-between text-sm"
+            />
           )}
 
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -271,7 +225,6 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
               </button>
             </div>
 
-            {/* Totals Summary Cards */}
             <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 text-xs">
               <div>
                 <span className="text-slate-500">Liczba faktur:</span>{' '}
@@ -307,119 +260,22 @@ export const KsefCostsView: React.FC<KsefCostsViewProps> = ({
         </div>
       </div>
 
-      {/* XML Preview Modal / Box */}
       {previewXmlItem && (
-        <div className="bg-slate-900 text-white rounded-xl shadow-lg border border-slate-700 p-5">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-700">
-            <div className="flex items-center gap-2 text-sm font-bold text-emerald-400">
-              <FileCode2 className="w-5 h-5" />
-              <span>
-                Podgląd XML faktury kosztowej: {previewXmlItem.invoiceNumber} (KSeF:{' '}
-                {previewXmlItem.ksefNumber})
-              </span>
-            </div>
-            <button
-              onClick={() => setPreviewXmlItem(null)}
-              className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded"
-            >
-              Zamknij podgląd
-            </button>
-          </div>
-          <pre className="font-mono text-xs text-emerald-300 overflow-x-auto max-h-96">
-            {previewXmlItem.xmlContent}
-          </pre>
-        </div>
+        <XmlPreviewPanel
+          item={previewXmlItem}
+          onClose={() => setPreviewXmlItem(null)}
+        />
       )}
 
-      {/* Table of Received Cost Invoices */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        {costInvoices.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 text-sm">
-            Brak pobranych faktur kosztowych. Wybierz zakres dat powyżej i kliknij{' '}
-            <strong>„Pobierz moje faktury kosztowe z KSeF”</strong>.
-          </div>
-        ) : (
-          <table className="w-full text-sm border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-left text-xs uppercase text-slate-500">
-                <th className="py-3 px-4">Numer KSeF / Nr faktury</th>
-                <th className="py-3 px-4">Sprzedawca (Wystawca kosztu)</th>
-                <th className="py-3 px-4">Data wystawienia</th>
-                <th className="py-3 px-4 text-right">Netto</th>
-                <th className="py-3 px-4 text-right">VAT</th>
-                <th className="py-3 px-4 text-right">Brutto</th>
-                <th className="py-3 px-4 text-right">Akcje (XML z KSeF)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {costInvoices.map((inv) => {
-                const isBusy = downloadingKsefNo === inv.ksefNumber;
-                return (
-                  <tr key={inv.ksefNumber} className="hover:bg-slate-50">
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900">
-                        {inv.invoiceNumber}
-                      </div>
-                      <div className="text-[11px] font-mono text-emerald-700">
-                        {inv.ksefNumber}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-slate-900">
-                        {inv.sellerName}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-500">
-                        NIP: {inv.sellerNip || '—'}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">{inv.issueDate || '—'}</td>
-                    <td className="py-3 px-4 text-right">
-                      {formatMoney(inv.netAmount)} {inv.currency}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {formatMoney(inv.vatAmount)} {inv.currency}
-                    </td>
-                    <td className="py-3 px-4 text-right font-bold text-slate-900">
-                      {formatMoney(inv.grossAmount)} {inv.currency}
-                    </td>
-                    <td className="py-3 px-4 text-right space-x-1.5">
-                      <button
-                        onClick={() => handleDownloadXml(inv, false)}
-                        disabled={isBusy}
-                        className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded text-xs inline-flex items-center gap-1 disabled:opacity-50"
-                        title="Pobierz pełną treść faktury z KSeF i pokaż podgląd XML"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        {isBusy ? 'Pobieranie...' : 'Podgląd XML'}
-                      </button>
-                      <button
-                        onClick={() => handleDownloadXml(inv, true)}
-                        disabled={isBusy}
-                        className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold rounded text-xs inline-flex items-center gap-1 disabled:opacity-50"
-                        title="Pobierz z KSeF i zapisz plik XML na dysku"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Zapisz XML
-                      </button>
-                      <button
-                        onClick={() =>
-                          onUpdateCostInvoices(
-                            costInvoices.filter((x) => x.ksefNumber !== inv.ksefNumber)
-                          )
-                        }
-                        className="p-1 text-rose-600 hover:bg-rose-50 rounded inline-flex items-center"
-                        title="Usuń z listy lokalnej"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <KsefCostsTable
+        costInvoices={costInvoices}
+        downloadingKsefNo={downloadingKsefNo}
+        onPreviewXml={(inv) => handleDownloadXml(inv, false)}
+        onSaveXml={(inv) => handleDownloadXml(inv, true)}
+        onRemoveItem={(ksefNo) =>
+          updateCostInvoices(costInvoices.filter((x) => x.ksefNumber !== ksefNo))
+        }
+      />
     </div>
   );
 };

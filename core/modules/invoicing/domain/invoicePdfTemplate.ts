@@ -1,76 +1,10 @@
-import { CalculatedInvoiceItem, InvoiceDocument, InvoiceItem } from '../types';
-import { amountToPolishWords } from './polishWords';
-
-export function roundCurrency(val: number): number {
-  return Math.round((val + Number.EPSILON) * 100) / 100;
-}
-
-export function calculateItem(item: InvoiceItem): CalculatedInvoiceItem {
-  const hours = Number.isFinite(item.hours) ? Math.max(0, item.hours) : 0;
-  const netPricePerHour = Number.isFinite(item.netPricePerHour) ? Math.max(0, item.netPricePerHour) : 0;
-  const vatRate = Number.isFinite(item.vatRate) ? item.vatRate : 23;
-  const unit = item.unit || 'godz.';
-
-  const netValue = roundCurrency(hours * netPricePerHour);
-  const vatValue = roundCurrency(netValue * (vatRate / 100));
-  const grossValue = roundCurrency(netValue + vatValue);
-
-  return {
-    ...item,
-    hours,
-    unit,
-    netPricePerHour,
-    vatRate,
-    netValue,
-    vatValue,
-    grossValue,
-  };
-}
-
-export function calculateInvoiceTotals(items: InvoiceItem[]) {
-  const calculatedItems = items.map(calculateItem);
-  const totalNet = roundCurrency(calculatedItems.reduce((sum, i) => sum + i.netValue, 0));
-  const totalVat = roundCurrency(calculatedItems.reduce((sum, i) => sum + i.vatValue, 0));
-  const totalGross = roundCurrency(calculatedItems.reduce((sum, i) => sum + i.grossValue, 0));
-  const totalHours = roundCurrency(calculatedItems.reduce((sum, i) => sum + i.hours, 0));
-
-  return {
-    items: calculatedItems,
-    totalNet,
-    totalVat,
-    totalGross,
-    totalHours,
-    amountInWords: amountToPolishWords(totalGross),
-  };
-}
-
-export function formatMoney(amount: number): string {
-  return new Intl.NumberFormat('pl-PL', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-}
-
-export function formatBankAccount(raw: string): string {
-  const clean = (raw || '').replace(/\s+/g, '');
-  if (clean.length === 26 && /^\d+$/.test(clean)) {
-    return `${clean.slice(0, 2)} ${clean.slice(2, 6)} ${clean.slice(6, 10)} ${clean.slice(10, 14)} ${clean.slice(14, 18)} ${clean.slice(18, 22)} ${clean.slice(22, 26)}`;
-  }
-  return raw;
-}
-
-export function formatNip(raw: string): string {
-  return (raw || '').replace(/[^0-9]/g, '');
-}
-
-export function escapeHtml(str: string): string {
-  return (str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import type { InvoiceDocument } from '../../../../shared/types';
+import {
+  escapeHtml,
+  formatBankAccount,
+  formatMoney,
+} from '../../../kernel/format';
+import { calculateInvoiceTotals } from './invoiceCalculations';
 
 export function generateInvoicePdfHtml(invoice: InvoiceDocument): string {
   const totals = calculateInvoiceTotals(invoice.items);

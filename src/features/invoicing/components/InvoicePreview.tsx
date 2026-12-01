@@ -1,10 +1,7 @@
 import React from 'react';
-import { InvoiceDocument } from '../types';
-import {
-  calculateInvoiceTotals,
-  formatBankAccount,
-  formatMoney,
-} from '../utils/invoiceCalculations';
+import { formatBankAccount, formatMoney } from '../../../../core/kernel/format';
+import { calculateInvoiceTotals } from '../../../../core/modules/invoicing/domain/invoiceCalculations';
+import type { InvoiceDocument } from '../../../../shared/types';
 
 interface InvoicePreviewProps {
   invoice: InvoiceDocument;
@@ -166,9 +163,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoice }) => {
               <td className="border border-slate-400 px-2 py-2 text-right">
                 {formatMoney(totals.totalNet)} zł
               </td>
-              <td className="border border-slate-400 px-2 py-2 text-center">
-                23%
-              </td>
+              <td className="border border-slate-400 px-2 py-2 text-center">23%</td>
               <td className="border border-slate-400 px-2 py-2 text-right">
                 {formatMoney(totals.totalVat)} zł
               </td>

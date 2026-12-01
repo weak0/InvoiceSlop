@@ -6,12 +6,15 @@ export type InvoiceWorkflowStatus =
   | 'approved_for_ksef'    // 3. Zaakceptowano przez księgowość (gotowa do wysyłki do KSeF)
   | 'sent_to_ksef';        // 4. Wysłano do KSeF (posiada numer KSeF / referencyjny)
 
-export interface SellerSettings {
+export interface SellerIdentity {
   name: string;
   nip: string;
   address: string;
   postalCode: string;
   city: string;
+}
+
+export interface SellerSettings extends SellerIdentity {
   bankAccount: string;
   bankName: string;
   defaultPlace: string;
@@ -41,9 +44,19 @@ export interface InvoiceItem {
 }
 
 export interface CalculatedInvoiceItem extends InvoiceItem {
+  unit: string;
   netValue: number;
   vatValue: number;
   grossValue: number;
+}
+
+export interface InvoiceTotals {
+  items: CalculatedInvoiceItem[];
+  totalNet: number;
+  totalVat: number;
+  totalGross: number;
+  totalHours: number;
+  amountInWords: string;
 }
 
 export interface KsefSubmissionMetadata {
@@ -65,13 +78,7 @@ export interface InvoiceDocument {
   paymentMethod: string;
   bankAccount: string;
   bankName: string;
-  seller: {
-    name: string;
-    nip: string;
-    address: string;
-    postalCode: string;
-    city: string;
-  };
+  seller: SellerIdentity;
   buyer: BuyerData;
   items: InvoiceItem[];
   notes: string;
@@ -93,6 +100,12 @@ export interface NipLookupResult {
   city: string;
   bankAccount?: string;
   statusVat?: string;
+}
+
+export interface NipLookupResponse {
+  ok: boolean;
+  data?: NipLookupResult;
+  error?: string;
 }
 
 export interface KsefSendResult {
@@ -129,62 +142,24 @@ export interface KsefQueryCostsResult {
   error?: string;
 }
 
-declare global {
-  interface Window {
-    electronAPI?: {
-      loadStore: () => Promise<{
-        sellerSettings: SellerSettings;
-        savedInvoices: InvoiceDocument[];
-        savedBuyers: BuyerData[];
-        receivedCostInvoices?: KsefCostInvoiceItem[];
-      }>;
-      saveStore: (data: {
-        sellerSettings?: SellerSettings;
-        savedInvoices?: InvoiceDocument[];
-        savedBuyers?: BuyerData[];
-        receivedCostInvoices?: KsefCostInvoiceItem[];
-      }) => Promise<any>;
-      lookupNip: (nip: string) => Promise<{
-        ok: boolean;
-        data?: NipLookupResult;
-        error?: string;
-      }>;
-      exportPdf: (payload: { html: string; defaultFileName: string }) => Promise<{
-        ok: boolean;
-        filePath?: string;
-        canceled?: boolean;
-        error?: string;
-      }>;
-      exportKsefXml: (payload: { xml: string; defaultFileName: string }) => Promise<{
-        ok: boolean;
-        filePath?: string;
-        canceled?: boolean;
-        error?: string;
-      }>;
-      sendToKsef: (payload: {
-        xml: string;
-        nip: string;
-        ksefToken: string;
-        environment: KsefEnvironment;
-      }) => Promise<KsefSendResult>;
-      fetchKsefCosts: (payload: {
-        nip: string;
-        ksefToken: string;
-        environment: KsefEnvironment;
-        dateFrom: string;
-        dateTo: string;
-        subjectType?: 'Subject2' | 'Subject1';
-      }) => Promise<KsefQueryCostsResult>;
-      downloadKsefInvoiceXml: (payload: {
-        nip: string;
-        ksefToken: string;
-        environment: KsefEnvironment;
-        ksefNumber: string;
-      }) => Promise<{
-        ok: boolean;
-        xml?: string;
-        error?: string;
-      }>;
-    };
-  }
+export interface KsefDownloadXmlResult {
+  ok: boolean;
+  xml?: string;
+  error?: string;
 }
+
+export interface FileExportResult {
+  ok: boolean;
+  filePath?: string;
+  canceled?: boolean;
+  error?: string;
+}
+
+export interface AppDataStore {
+  sellerSettings: SellerSettings;
+  savedInvoices: InvoiceDocument[];
+  savedBuyers: BuyerData[];
+  receivedCostInvoices: KsefCostInvoiceItem[];
+}
+
+export type PartialAppDataStore = Partial<AppDataStore>;

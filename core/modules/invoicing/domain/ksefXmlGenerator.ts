@@ -1,5 +1,6 @@
-import { InvoiceDocument } from '../types';
-import { calculateInvoiceTotals, escapeHtml, formatNip } from './invoiceCalculations';
+import type { InvoiceDocument } from '../../../../shared/types';
+import { escapeHtml, formatNip } from '../../../kernel/format';
+import { calculateInvoiceTotals } from './invoiceCalculations';
 
 function formatXmlDecimal(num: number): string {
   return (Math.round((num + Number.EPSILON) * 100) / 100).toFixed(2);
